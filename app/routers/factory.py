@@ -6,10 +6,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from .. import catalog as C
-from ..engine import expenses, factory, formulas as F
+from ..engine import expenses, factory, research, formulas as F
 from ..engine.common import rng_for
 from ..models import Candidate, Employee, Machine, ProductionOrder
-from ..state import game
+from ..state import game, day_progress
 
 router = APIRouter()
 
@@ -134,7 +134,7 @@ class BuyMachine(BaseModel):
 def buy_machine(body: BuyMachine):
     with game() as (db, s):
         m = factory.buy_machine(db, s, body.mtype, body.tier)
-        return {"message": f"Máquina #{m.id} comprada.", "id": m.id}
+        return {"message": f"{C.MACHINE_TYPES[m.mtype]['name']} comprada.", "id": m.id}
 
 
 @router.post("/machines/{machine_id}/maintain")
@@ -208,3 +208,16 @@ class Train(BaseModel):
 def train(employee_id: int, body: Train):
     with game() as (db, s):
         return factory.train(db, s, employee_id, body.skill, rng_for(s, salt=employee_id))
+
+
+# ---------------------------------------------------------------- pesquisa
+@router.get("/research")
+def research_list():
+    with game() as (db, s):
+        return research.overview(db, s, day_progress())
+
+
+@router.post("/research/{key}")
+def research_start(key: str):
+    with game() as (db, s):
+        return research.start(db, s, key)

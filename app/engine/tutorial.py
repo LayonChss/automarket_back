@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from .. import catalog as C
 from ..models import (Employee, MaterialDelivery, Machine, PartLot, ProductionOrder, Save, StoreListing,
                       StoreOrder)
+from . import research
 from .common import raw_row
 
 TUTORIAL_QTY = 10
@@ -35,6 +36,13 @@ def status(db: Session, save: Save) -> dict:
     shipped = count(select(StoreOrder.id).where(StoreOrder.save_id == save.id,
                                                 StoreOrder.status.in_(["enviado", "entregue"]))) > 0
     delivered = count(select(StoreOrder.id).where(StoreOrder.save_id == save.id, StoreOrder.status == "entregue")) > 0
+    rkeys = ["cat:basico", f"part:{part_key}"]
+    ritems = {i["key"]: i for i in research.items(save.niche)}
+    rrows = research.rows(db, save)
+    done = research.unlocked(db, save)
+    research_info = [{"key": k, "name": ritems[k]["name"], "cost": ritems[k]["cost"], "days": ritems[k]["days"],
+                      "started": k in rrows or k in done, "done": k in done,
+                      "day_done": rrows[k].day_done if k in rrows else None} for k in rkeys]
     materials = []
     have_all, bought_all, eta = True, True, None
     for mat, per in model.materials.items():
@@ -54,8 +62,10 @@ def status(db: Session, save: Save) -> dict:
         "part": part_key, "part_name": part.name, "model": model.key, "model_name": model.name,
         "machine_type": part.machine, "machine_name": C.MACHINE_TYPES[part.machine]["name"],
         "machine_price": C.machine_price(part.machine, 1), "operators": tier1["operators"],
-        "qty": TUTORIAL_QTY, "materials": materials, "materials_eta": eta, "day": save.day,
+        "qty": TUTORIAL_QTY, "materials": materials, "research": research_info, "materials_eta": eta, "day": save.day,
         "checks": {
+            "research": all(r["started"] for r in research_info),
+            "research_done": all(r["done"] for r in research_info),
             "hired": employees >= tier1["operators"],
             "machine": bool(machines),
             "staffed": staffed,

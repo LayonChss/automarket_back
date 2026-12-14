@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from .. import catalog as C
 from ..models import Candidate, Employee, Machine, PartLot, ProductionOrder, Save
 from . import formulas as F
+from . import research
 from .common import (GameError, add_raw, event, fmt_money, ledger, lots_for_part, raw_row, require_cash,
                      take_from_lots)
 
@@ -45,6 +46,10 @@ def preview(db: Session, save: Save, model_key: str, machine_id: int | None, qty
     m = model_in_niche(save, model_key)
     mach = db.get(Machine, machine_id) if machine_id else None
     res: dict = {"model": model_key, "qty": qty, "requirements": [], "ok": True, "problems": []}
+    lock = research.model_lock(research.unlocked(db, save), m)
+    if lock:
+        res["ok"] = False
+        res["problems"].append(lock)
     # insumos
     if m.is_assembly:
         for part, per in m.components.items():
@@ -120,6 +125,8 @@ def start_order(db: Session, save: Save, model_key: str, machine_id: int, qty: i
             need = per * qty
             cost += need * row.avg_cost
             row.qty = round(row.qty - need, 3)
+            if row.qty <= 1e-6:  # estoque zerado: não fica "preço médio" de algo que acabou
+                row.qty, row.avg_cost = 0.0, 0.0
         unit_cost = cost / qty
     order = ProductionOrder(save_id=save.id, model=model_key, machine_id=machine_id, qty=qty,
                             unit_cost=round(unit_cost, 4), component_attrs=comp_info, day_started=save.day)
@@ -190,7 +197,7 @@ def advance_production(db: Session, save: Save, rng, frac: float = 1.0) -> set[i
         mach.condition = round(max(0.0, mach.condition - C.MACHINE_TIERS[mach.tier]["wear"] * min(1, ratio) * frac), 3)
         if rng.random() < F.breakdown_chance(mach.condition) * frac:
             mach.broken = True
-            event(db, save, "alerta", f"{C.MACHINE_TYPES[mach.mtype]['name']} #{mach.id} quebrou! Repare para retomar a produção.")
+            event(db, save, "alerta", f"{C.MACHINE_TYPES[mach.mtype]['name']} quebrou! Repare para retomar a produção.")
         if order.produced >= order.qty:
             order.status = "concluida"
             order.day_finished = save.day
@@ -232,7 +239,7 @@ def buy_machine(db: Session, save: Save, mtype: str, tier: int) -> Machine:
                    operators=t["operators"], condition=100, purchase_price=price, day_bought=save.day)
     db.add(mach)
     db.flush()
-    ledger(db, save, "maquinas", -price, f"Compra: {C.MACHINE_TYPES[mtype]['name']} {t['label']} #{mach.id}")
+    ledger(db, save, "maquinas", -price, f"Compra: {C.MACHINE_TYPES[mtype]['name']} {t['label']}")
     # funcionários sem posto vão direto para a máquina nova
     idle = db.scalars(select(Employee).where(Employee.save_id == save.id, Employee.machine_id.is_(None))
                       .order_by(Employee.id)).all()
@@ -256,7 +263,7 @@ def maintain_machine(db: Session, save: Save, machine_id: int) -> dict:
         raise GameError("Máquina já está em condição máxima.")
     cost = F.maintenance_cost(mach.purchase_price, mach.condition)
     require_cash(save, cost)
-    ledger(db, save, "manutencao", -cost, f"Manutenção da máquina #{mach.id}")
+    ledger(db, save, "manutencao", -cost, f"Manutenção: {C.MACHINE_TYPES[mach.mtype]['name']}")
     mach.condition = 100
     return {"message": f"Manutenção feita por {fmt_money(cost)}."}
 
@@ -267,7 +274,7 @@ def repair_machine(db: Session, save: Save, machine_id: int) -> dict:
         raise GameError("A máquina não está quebrada.")
     cost = F.repair_cost(mach.purchase_price)
     require_cash(save, cost)
-    ledger(db, save, "manutencao", -cost, f"Reparo da máquina #{mach.id}")
+    ledger(db, save, "manutencao", -cost, f"Reparo: {C.MACHINE_TYPES[mach.mtype]['name']}")
     mach.broken = False
     mach.condition = max(mach.condition, 60)
     return {"message": f"Máquina reparada por {fmt_money(cost)}."}
@@ -282,7 +289,7 @@ def sell_machine(db: Session, save: Save, machine_id: int) -> dict:
     value = F.resale_value(mach.purchase_price, 50 if mach.broken else mach.condition)
     for e in machine_staff(db, save, mach):
         e.machine_id = None
-    ledger(db, save, "venda_ativos", value, f"Venda da máquina #{mach.id}")
+    ledger(db, save, "venda_ativos", value, f"Venda: {C.MACHINE_TYPES[mach.mtype]['name']}")
     db.delete(mach)
     return {"message": f"Máquina vendida por {fmt_money(value)}."}
 
@@ -342,7 +349,7 @@ def assign(db: Session, save: Save, employee_id: int, machine_id: int | None) ->
     if len(current) >= mach.operators:
         raise GameError(f"Esta máquina comporta no máximo {mach.operators} operadores.")
     e.machine_id = mach.id
-    return {"message": f"{e.name} alocado(a) na máquina #{mach.id}."}
+    return {"message": f"{e.name} alocado(a) na {C.MACHINE_TYPES[mach.mtype]['name']}."}
 
 
 def train(db: Session, save: Save, employee_id: int, skill: str, rng) -> dict:

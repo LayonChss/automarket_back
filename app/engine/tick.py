@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from .. import catalog as C
 from ..models import CashSnapshot, Event, Machine, PartLot, RawStock, Save
-from . import contracts, expenses, factory, market, store
+from . import contracts, expenses, factory, market, research, store
 from .common import event, fmt_money, ledger, rng_for
 
 BANKRUPTCY_LIMIT = -150_000
@@ -43,6 +43,7 @@ def run_tick(db: Session, save: Save, produce: bool = True) -> None:
     market.update_product_values(db, save, rng)
     contracts.process_supplier_contracts(db, save)       # 3. entregas de fornecedores
     factory.finish_trainings(db, save)                   # 5a. treinamentos
+    research.process(db, save)                           # 5b. pesquisas concluídas
     market.process_material_deliveries(db, save)         # 3b. caminhões de matéria-prima
     if produce:                                          # 4/5. produção, desgaste e quebras
         running = factory.advance_production(db, save, rng)
@@ -72,7 +73,7 @@ def new_game(db: Session, company_name: str, niche: str, seed: int) -> Save:
     if niche not in C.NICHES:
         raise ValueError("nicho inválido")
     save = Save(company_name=company_name.strip()[:80] or "Minha Indústria", niche=niche, day=1,
-                cash=0, reputation=0, seed=seed, paused=True, speed=1)
+                cash=0, reputation=0, seed=seed, paused=True, speed=1, research_v=1)
     db.add(save)
     db.flush()
     rng = rng_for(save, salt=1)

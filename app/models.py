@@ -31,6 +31,8 @@ class Save(Base):
     loan_payment: Mapped[float] = mapped_column(Float, default=0)
     loan_months_left: Mapped[int] = mapped_column(Integer, default=0)
     energy_kwh: Mapped[float] = mapped_column(Float, default=0)  # consumo acumulado no mês corrente
+    # 0 = save antigo (tudo liberado); 1 = peças e categorias precisam ser pesquisadas
+    research_v: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -127,6 +129,18 @@ class MaterialDelivery(Base):
     day_ordered: Mapped[int] = mapped_column(Integer)
     arrival_day: Mapped[int] = mapped_column(Integer)
     delivered: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Research(Base):
+    """Pesquisa de P&D: libera uma categoria (cat:basico) ou uma peça (part:pistao)."""
+    __tablename__ = "research"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    save_id: Mapped[int] = _fk_save()
+    key: Mapped[str] = mapped_column(String(40))
+    cost: Mapped[float] = mapped_column(Float)
+    day_started: Mapped[int] = mapped_column(Integer)
+    day_done: Mapped[int] = mapped_column(Integer)
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 # ---------------------------------------------------------------- fábrica

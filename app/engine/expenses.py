@@ -152,7 +152,7 @@ def overview(db: Session, save: Save) -> dict:
     # histórico por mês (despesas, tudo que saiu do caixa exceto compra de máquinas)
     months: dict[int, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for day, cat, amt in db.execute(select(Ledger.day, Ledger.category, func.sum(Ledger.amount)).where(
-            Ledger.save_id == save.id, Ledger.amount < 0, Ledger.category != "maquinas")
+            Ledger.save_id == save.id, Ledger.amount < 0, Ledger.category.not_in(["maquinas", "pesquisa"]))
             .group_by(Ledger.day, Ledger.category)):
         months[(day - 1) // BILLING_DAYS + 1][cat] += -amt
     from .finance import CATEGORY_LABELS

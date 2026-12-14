@@ -16,6 +16,12 @@ SUPPLIER_MONTHS = [3, 6]
 MONTH = 30
 
 
+def require_reputation(save: Save) -> None:
+    if save.reputation < C.CONTRACTS_MIN_REPUTATION:
+        raise GameError(f"Contratos são liberados com {C.CONTRACTS_MIN_REPUTATION:g} de reputação. "
+                        f"A sua é {save.reputation:.1f}: venda e entregue no prazo pela loja para crescer.")
+
+
 # ---------------------------------------------------------------- penalidades
 def penalize(db: Session, save: Save, kind: str, contract_id: int, counterparty: str, reason: str,
              amount: float, rep_loss: float) -> None:
@@ -46,6 +52,7 @@ def supplier_offers(db: Session, save: Save) -> list[dict]:
 
 
 def sign_supplier(db: Session, save: Save, supplier: str, material: str, volume_tier: int, months: int) -> SupplierContract:
+    require_reputation(save)
     if volume_tier not in range(len(SUPPLIER_VOLUMES)) or months not in SUPPLIER_MONTHS:
         raise GameError("Condições inválidas.")
     sp = db.scalar(select(SupplierPrice).where(SupplierPrice.save_id == save.id, SupplierPrice.supplier == supplier,
@@ -142,6 +149,7 @@ def generate_automaker_offers(db: Session, save: Save, rng) -> None:
 
 
 def sign_automaker(db: Session, save: Save, offer_id: int) -> AutomakerContract:
+    require_reputation(save)
     o = db.get(AutomakerOffer, offer_id)
     if o is None or o.save_id != save.id:
         raise GameError("Oferta não encontrada ou expirada.")

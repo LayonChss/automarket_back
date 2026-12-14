@@ -70,3 +70,12 @@ def test_poisson_mean():
     rng = random.Random(1)
     vals = [F.poisson(rng, 3.0) for _ in range(5000)]
     assert 2.8 < sum(vals) / len(vals) < 3.2
+
+
+def test_models_of_same_category_differ():
+    """Modelos diferentes pedem quantidades diferentes de material (ou de peças, nos conjuntos)."""
+    for part in C.PARTS.values():
+        for cat in C.CATEGORIES:
+            a, b = C.PRODUCT_MODELS[f"{part.key}:{cat}:0"], C.PRODUCT_MODELS[f"{part.key}:{cat}:1"]
+            assert (a.materials, a.components) != (b.materials, b.components), (part.key, cat)
+    assert C.PRODUCT_MODELS["motor:basico:1"].components["pistao"] > C.PRODUCT_MODELS["motor:basico:0"].components["pistao"]

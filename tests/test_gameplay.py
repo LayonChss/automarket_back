@@ -22,6 +22,17 @@ def test_full_loop(client, db):
     tut = client.get("/api/tutorial").json()
     assert tut["part"] == "pistao" and not any(tut["checks"].values())
 
+    # pesquisa: sem ela nada pode ser produzido
+    assert all(m["locked"] for m in client.get("/api/models").json())
+    assert client.post("/api/research/cat:executivo").status_code == 400  # exige o Básico antes
+    assert client.post("/api/research/part:motor").status_code == 400     # exige todas as peças antes
+    for key in ("cat:basico", "part:pistao"):
+        r = client.post(f"/api/research/{key}")
+        assert r.status_code == 200, r.text
+    assert client.post("/api/research/part:pistao").status_code == 400    # já em andamento
+    assert client.get("/api/tutorial").json()["checks"]["research"]
+    assert client.get("/api/state").json()["cash"] == 90_000 - 16_000 - 11_500
+
     # contrata 2 operadores e compra a máquina: eles vão direto para ela
     cands = client.get("/api/staff").json()["candidates"]
     for c in cands[:2]:
@@ -43,6 +54,12 @@ def test_full_loop(client, db):
     assert not client.get("/api/tutorial").json()["checks"]["arrived"]
     tick(db, sid, 1)
     assert client.get("/api/market/materials").json()["deliveries"] == []
+    locked = client.post("/api/production/preview", json={"model": "pistao:basico:0", "qty": 1}).json()
+    assert not locked["ok"]  # a pesquisa ainda não terminou
+    tick(db, sid, 1)
+    assert client.get("/api/tutorial").json()["checks"]["research_done"]
+    models = {m["key"]: m for m in client.get("/api/models").json()}
+    assert models["pistao:basico:0"]["locked"] is None and models["pistao:executivo:0"]["locked"]
     assert client.get("/api/tutorial").json()["checks"]["arrived"]
 
     # produção de pistões na usinagem
@@ -79,6 +96,13 @@ def test_full_loop(client, db):
     assert sent["status"] == "entregue" and sent["paid"]
     assert sent["cost"] > 0 and sent["profit"] == round(sent["total"] - sent["cost"] - sent["freight"], 2)
     assert all(client.get("/api/tutorial").json()["checks"].values())
+
+    # contratos só com 50 de reputação
+    r = client.post("/api/contracts/suppliers", json={"supplier": "sidernova", "material": "aco", "volume_tier": 0, "months": 3})
+    assert r.status_code == 400 and client.get("/api/contracts/suppliers").json()["locked"]
+    s = db.get(Save, sid)
+    s.reputation = 50
+    db.commit()
 
     # contrato de fornecedor
     r = client.post("/api/contracts/suppliers", json={"supplier": "sidernova", "material": "aco", "volume_tier": 0, "months": 3})
@@ -133,9 +157,10 @@ def test_assembly_consumes_components(client, db):
     # dá 1 linha de montagem e peças prontas
     s.cash = 1_000_000
     m = factory.buy_machine(db, s, "montagem", 1)
-    for part in ("chassi", "lataria", "suspensao"):
-        db.add(PartLot(save_id=sid, model=f"{part}:basico:0", qty=3, quality=60, durability=60, performance=60,
-                       unit_cost=500, day_created=1, produced_total=3))
+    s.research_v = 0  # save "antigo": tudo pesquisado
+    for part, qty in (("chassi", 3), ("lataria", 3), ("suspensao", 5)):
+        db.add(PartLot(save_id=sid, model=f"{part}:basico:0", qty=qty, quality=60, durability=60, performance=60,
+                       unit_cost=500, day_created=1, produced_total=qty))
     db.commit()
     cand = client.get("/api/staff").json()["candidates"][0]
     client.post(f"/api/staff/hire/{cand['id']}")
@@ -158,6 +183,8 @@ def test_continuous_production(client, db):
         client.post(f"/api/staff/hire/{c['id']}")
     mid = client.post("/api/machines", json={"mtype": "usinagem", "tier": 1}).json()["id"]
     client.post("/api/market/buy", json={"supplier": "metalprime", "material": "aluminio", "qty": 40})
+    s = db.get(Save, sid)
+    s.research_v = 0
     tick(db, sid, 1)
     assert client.post("/api/production", json={"model": "pistao:basico:0", "machine_id": mid, "qty": 4}).status_code == 200
     day = db.get(Save, sid).day

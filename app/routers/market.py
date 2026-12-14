@@ -68,6 +68,7 @@ def store_view():
         values = market.model_values(db, s)
         stock = store.stock_by_model(db, s)
         listings = {l.model: l for l in db.scalars(select(StoreListing).where(StoreListing.save_id == s.id))}
+        unit_costs = store.unit_costs(db, s)
         products = []
         for m in C.niche_models(s.niche):
             ref = store.reference_value(db, s, m.key, values)
@@ -75,7 +76,7 @@ def store_view():
             lst = listings.get(m.key)
             item = {"model": m.key, "name": m.name, "part": m.part, "part_name": C.PARTS[m.part].name,
                     "category": m.category, "category_label": C.CATEGORY_LABEL[m.category],
-                    "market_value": ref, "stock": qty,
+                    "market_value": ref, "stock": qty, "unit_cost": round(unit_costs.get(m.key, 0), 2) or None,
                     "attrs": {"quality": round(attrs[0], 1), "durability": round(attrs[1], 1),
                               "performance": round(attrs[2], 1)} if attrs else None,
                     "listing": None}
@@ -87,7 +88,6 @@ def store_view():
                                    "ratio": round(lst.price / ref * 100, 1) if ref else None}
             products.append(item)
         orders = list(db.scalars(select(StoreOrder).where(StoreOrder.save_id == s.id).order_by(StoreOrder.id.desc()).limit(150)))
-        unit_costs = store.unit_costs(db, s)
         return {"products": products, "orders": [order_out(o, stock, s.day, unit_costs) for o in orders],
                 "carriers": [{"key": k, **v} for k, v in C.CARRIERS.items()]}
 

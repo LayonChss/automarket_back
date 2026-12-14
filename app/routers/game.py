@@ -145,5 +145,7 @@ def model_out(m: C.ProductModel) -> dict:
 
 @router.get("/models")
 def niche_models():
+    from ..engine import research
     with game() as (db, s):
-        return [model_out(m) for m in C.niche_models(s.niche)]
+        done = research.unlocked(db, s)
+        return [{**model_out(m), "locked": research.model_lock(done, m)} for m in C.niche_models(s.niche)]

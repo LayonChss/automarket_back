@@ -18,6 +18,7 @@ CATEGORY_LABELS = {
     "treinamento": "Treinamentos",
     "manutencao": "Manutenção e reparos",
     "maquinas": "Compra de máquinas (investimento)",
+    "pesquisa": "Pesquisa e desenvolvimento (investimento)",
     "frete": "Fretes",
     "penalidades": "Multas contratuais",
     "custos_fixos": "Custos fixos",
@@ -36,7 +37,7 @@ OPERATING_COSTS = {"materia_prima", "salarios", "treinamento", "manutencao", "fr
                    "licencas", "seguro", "administrativo", "loja_online"}
 OTHER = {"penalidades", "juros", "juros_emprestimo"}
 FINANCING = {"emprestimo", "amortizacao"}
-INVEST = {"maquinas", "venda_ativos"}
+INVEST = {"maquinas", "pesquisa", "venda_ativos"}
 
 
 def report(db: Session, save: Save, period: int | None) -> dict:

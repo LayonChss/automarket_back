@@ -32,8 +32,8 @@ def raw():
             r = rows.get(k)
             qty = r.qty if r else 0
             items.append({"material": k, "name": info["name"], "unit": info["unit"], "qty": round(qty, 3),
-                          "avg_cost": round(r.avg_cost, 2) if r else 0, "market_price": best.get(k),
-                          "value": round(qty * (r.avg_cost if r else 0), 2),
+                          "avg_cost": round(r.avg_cost, 2) if r and qty > 1e-6 else 0, "market_price": best.get(k),
+                          "value": round(qty * (r.avg_cost if r else 0), 2) if qty > 1e-6 else 0,
                           "used_by": sorted(used_by.get(k, [])), "coming": round(coming.get(k, 0), 3)})
         return {"items": items, "total_value": round(sum(i["value"] for i in items), 2)}
 

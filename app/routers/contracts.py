@@ -41,12 +41,17 @@ def am_out(db, s, c: AutomakerContract) -> dict:
             "eligible_stock": eligible}
 
 
+def lock_info(s) -> dict:
+    return {"min_reputation": C.CONTRACTS_MIN_REPUTATION, "reputation": s.reputation,
+            "locked": s.reputation < C.CONTRACTS_MIN_REPUTATION}
+
+
 @router.get("/suppliers")
 def suppliers():
     with game() as (db, s):
         active = list(db.scalars(select(SupplierContract).where(
             SupplierContract.save_id == s.id, SupplierContract.status == "ativo").order_by(SupplierContract.id)))
-        return {"offers": K.supplier_offers(db, s), "active": [sup_out(c) for c in active]}
+        return {"offers": K.supplier_offers(db, s), "active": [sup_out(c) for c in active], **lock_info(s)}
 
 
 class SignSupplier(BaseModel):
@@ -76,7 +81,7 @@ def automakers():
         active = list(db.scalars(select(AutomakerContract).where(
             AutomakerContract.save_id == s.id, AutomakerContract.status == "ativo").order_by(AutomakerContract.id)))
         return {"offers": [{**am_base(o), "expires_in": o.expires_day - s.day} for o in offers],
-                "active": [am_out(db, s, c) for c in active]}
+                "active": [am_out(db, s, c) for c in active], **lock_info(s)}
 
 
 @router.post("/automakers/offers/{offer_id}/sign")

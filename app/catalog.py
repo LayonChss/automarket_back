@@ -122,6 +122,20 @@ LOAN_RATE = 0.014             # 1,4% ao mês
 LOAN_MONTHS = 36
 
 
+# ---------------------------------------------------------------- pesquisa (P&D)
+# Nada vem liberado: cada categoria e cada peça precisa ser pesquisada (custa dinheiro e dias).
+CATEGORY_RESEARCH = {
+    "basico": {"cost": 16_000.0, "days": 2, "requires": []},
+    "executivo": {"cost": 60_000.0, "days": 15, "requires": ["cat:basico"]},
+    "esportivo": {"cost": 150_000.0, "days": 30, "requires": ["cat:executivo"]},
+}
+PART_RESEARCH_BASE, PART_RESEARCH_PER_WORK = 11_000.0, 500.0
+ASSEMBLY_RESEARCH_BASE, ASSEMBLY_RESEARCH_PER_COMPONENT = 30_000.0, 4_000.0
+ASSEMBLY_RESEARCH_DAYS = 8
+
+CONTRACTS_MIN_REPUTATION = 50.0
+
+
 def machine_price(mtype: str, tier: int) -> float:
     return round(MACHINE_TYPES[mtype]["base_price"] * MACHINE_TIERS[tier]["price_mult"], 2)
 
@@ -323,12 +337,57 @@ NICHES: dict[str, dict] = {
         "name": "Sistemas auxiliares", "icon": "🔌",
         "description": "Elétrica, freios, rodas, pneus, vidros e tanque. Monte o kit auxiliar do carro.",
         "parts": ["eletrico", "freio", "rodas", "pneus", "vidros", "tanque", "kit_auxiliar"],
-        "tutorial_part": "pneus",
-        "start_machines": ["moldagem", "usinagem"],
+        "tutorial_part": "freio",
+        "start_machines": ["usinagem", "moldagem"],
         "start_materials": {"borracha": 400, "polimero": 300, "vidro": 300, "aco": 200, "ferro": 200},
     },
 }
 
+
+
+# ---------------------------------------------------------------- variações entre modelos
+# Cada modelo gasta uma quantidade diferente de matéria-prima (e de tempo de máquina):
+# um bloco 1.6 leva mais metal que um 1.0. Ordem: [basico0, basico1, executivo0, executivo1, esportivo0, esportivo1]
+MODEL_SCALE: dict[str, list[float]] = {
+    "bloco": [1.0, 1.35, 1.0, 1.3, 1.3, 1.0],
+    "pistao": [1.0, 1.1, 1.0, 1.1, 1.05, 1.0],
+    "cabecote": [1.0, 1.2, 1.0, 1.1, 1.15, 1.25],
+    "virabrequim": [1.0, 1.1, 1.0, 1.15, 1.1, 1.0],
+    "injecao": [1.0, 1.2, 1.0, 1.25, 1.1, 1.2],
+    "carcaca": [1.0, 0.9, 1.0, 1.15, 0.9, 1.15],
+    "engrenagens": [1.0, 1.1, 1.0, 1.25, 1.0, 1.25],
+    "conversor": [1.0, 1.1, 1.15, 1.0, 1.0, 1.2],
+    "embreagem": [1.0, 1.2, 1.15, 1.1, 1.0, 1.2],
+    "eixo": [1.0, 0.9, 1.15, 1.1, 0.9, 1.15],
+    "chassi": [1.0, 1.25, 1.0, 1.1, 1.0, 1.15],
+    "lataria": [1.0, 1.15, 1.25, 1.1, 1.0, 0.95],
+    "suspensao": [1.0, 0.85, 1.0, 1.2, 1.0, 1.25],
+    "eletrico": [1.0, 1.15, 1.2, 1.1, 1.1, 1.25],
+    "freio": [1.0, 1.2, 1.0, 1.15, 1.1, 1.2],
+    "rodas": [1.0, 1.1, 1.0, 1.1, 1.0, 1.1],
+    "pneus": [1.0, 0.95, 1.1, 1.0, 1.0, 1.05],
+    "vidros": [1.0, 1.1, 1.0, 1.3, 1.0, 1.15],
+    "tanque": [1.0, 1.2, 1.0, 1.3, 1.1, 1.0],
+}
+
+# Conjuntos: quantas peças de cada tipo cada modelo usa (sobrepõe a receita base da peça).
+# Ex.: o Motor Urbano 1.0 tem 3 cilindros (3 pistões); o V8 tem 8 pistões e 2 cabeçotes.
+ASSEMBLY_COMPONENTS: dict[str, list[dict[str, int]]] = {
+    "motor": [{"pistao": 3}, {"pistao": 4}, {"pistao": 4}, {"pistao": 6, "cabecote": 2},
+              {"pistao": 8, "cabecote": 2}, {"pistao": 6, "cabecote": 2}],
+    "transmissao_auto": [{}, {"eixo": 2}, {"engrenagens": 2}, {"engrenagens": 2, "eixo": 2},
+                         {"engrenagens": 2}, {"engrenagens": 2, "eixo": 2}],
+    "transmissao_manual": [{}, {"eixo": 2}, {"engrenagens": 2}, {"engrenagens": 2, "eixo": 2},
+                           {"engrenagens": 2, "embreagem": 2}, {"engrenagens": 2, "eixo": 2}],
+    "conjunto_estrutural": [{"suspensao": 2}, {"suspensao": 4}, {"suspensao": 4}, {"suspensao": 2},
+                            {"suspensao": 4}, {"suspensao": 2}],
+    "kit_auxiliar": [{"rodas": 5, "pneus": 5}, {}, {"rodas": 5, "pneus": 5},
+                     {"eletrico": 2, "rodas": 5, "pneus": 5}, {"freio": 2}, {"eletrico": 2, "rodas": 5, "pneus": 5}],
+}
+
+
+def _variant(part: str, cat: str, idx: int) -> int:
+    return CATEGORIES.index(cat) * 2 + idx
 
 # ---------------------------------------------------------------- modelos de produto
 @dataclass
@@ -362,16 +421,20 @@ def _build_models() -> dict[str, ProductModel]:
         for cat in CATEGORIES:
             for idx, (name, desc, dq, dd, dp) in enumerate(part.models[cat]):
                 base = CATEGORY_BASE_ATTR[cat]
+                v = _variant(part.key, cat, idx)
                 if part.is_assembly:
-                    comp_value = sum(
-                        out[f"{c}:{cat}:0"].base_value * qty for c, qty in part.components.items()
-                    )
-                    value = comp_value * 1.15 + part.work * 60
+                    comps = {**part.components, **ASSEMBLY_COMPONENTS.get(part.key, [{}] * 6)[v]}
+                    comp_value = sum(out[f"{c}:{cat}:0"].base_value * qty for c, qty in comps.items())
+                    work = round(part.work * (sum(comps.values()) / sum(part.components.values())) ** 0.5, 2)
+                    value = comp_value * 1.15 + work * 60
                     demand = {"basico": 1.5, "executivo": 0.8, "esportivo": 0.35}[cat]
                     mats: dict[str, float] = {}
                 else:
-                    mats = part.materials[cat]
-                    value = (_material_cost(mats) * 2.0 + part.work * 110) * CATEGORY_VALUE_MULT[cat]
+                    comps = {}
+                    scale = MODEL_SCALE.get(part.key, [1.0] * 6)[v]
+                    mats = {m: round(q * scale, 2) for m, q in part.materials[cat].items()}
+                    work = round(part.work * (1 + (scale - 1) * 0.5), 2)
+                    value = (_material_cost(mats) * 2.0 + work * 110) * CATEGORY_VALUE_MULT[cat]
                     demand = CATEGORY_DEMAND[cat] / part.work / 2  # dividido entre os 2 modelos
                 key = f"{part.key}:{cat}:{idx}"
                 out[key] = ProductModel(
@@ -379,8 +442,8 @@ def _build_models() -> dict[str, ProductModel]:
                     base_quality=min(100, base + dq), base_durability=min(100, base + dd),
                     base_performance=min(100, base + dp),
                     base_value=round(value * (1 + 0.02 * (dq + dd + dp) / 3), 2),
-                    work=part.work, machine=part.machine, materials=mats,
-                    components=dict(part.components), is_assembly=part.is_assembly,
+                    work=work, machine=part.machine, materials=mats,
+                    components=comps, is_assembly=part.is_assembly,
                     base_demand=round(demand, 3),
                 )
     return out

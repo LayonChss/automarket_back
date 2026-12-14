@@ -45,6 +45,7 @@ _NEW_COLUMNS = [
     ("save", "loan_months_left", "INTEGER DEFAULT 0"),
     ("save", "energy_kwh", "FLOAT DEFAULT 0"),
     ("store_order", "cost", "FLOAT DEFAULT 0"),
+    ("save", "research_v", "INTEGER DEFAULT 0"),
 ]
 
 

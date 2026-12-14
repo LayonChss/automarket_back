@@ -76,7 +76,7 @@ def update_product_values(db: Session, save: Save, rng) -> None:
         if m.materials:
             base_cost = sum(C.MATERIALS[k]["base_price"] * q for k, q in m.materials.items())
             now_cost = sum(C.MATERIALS[k]["base_price"] * idx.get(k, 1) * q for k, q in m.materials.items())
-            mat_factor = 0.75 + 0.25 * (now_cost / base_cost if base_cost else 1)
+            mat_factor = 0.6 + 0.4 * (now_cost / base_cost if base_cost else 1)
         else:
             mat_factor = 1.0
         pm.value = round(m.base_value * pm.drift * mat_factor, 2)

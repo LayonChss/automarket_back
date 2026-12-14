@@ -17,14 +17,14 @@ CATEGORY_DEMAND = {"basico": 10.0, "executivo": 5.0, "esportivo": 2.0}
 
 # ---------------------------------------------------------------- matérias-primas
 MATERIALS: dict[str, dict] = {
-    "aco": {"name": "Aço", "unit": "kg", "base_price": 8.0},
-    "ferro": {"name": "Ferro fundido", "unit": "kg", "base_price": 5.0},
-    "aluminio": {"name": "Alumínio", "unit": "kg", "base_price": 14.0},
-    "cobre": {"name": "Cobre", "unit": "kg", "base_price": 22.0},
-    "borracha": {"name": "Borracha", "unit": "kg", "base_price": 6.0},
-    "vidro": {"name": "Vidro", "unit": "kg", "base_price": 9.0},
-    "polimero": {"name": "Polímeros", "unit": "kg", "base_price": 7.0},
-    "eletronico": {"name": "Componentes eletrônicos", "unit": "un", "base_price": 35.0},
+    "aco": {"name": "Aço", "unit": "kg", "base_price": 16.0},
+    "ferro": {"name": "Ferro fundido", "unit": "kg", "base_price": 10.0},
+    "aluminio": {"name": "Alumínio", "unit": "kg", "base_price": 28.0},
+    "cobre": {"name": "Cobre", "unit": "kg", "base_price": 44.0},
+    "borracha": {"name": "Borracha", "unit": "kg", "base_price": 12.0},
+    "vidro": {"name": "Vidro", "unit": "kg", "base_price": 18.0},
+    "polimero": {"name": "Polímeros", "unit": "kg", "base_price": 14.0},
+    "eletronico": {"name": "Componentes eletrônicos", "unit": "un", "base_price": 70.0},
 }
 
 # Oligopólio: cada material é vendido por 2 empresas; a primeira listada é a líder de preço.
@@ -435,7 +435,8 @@ def _build_models() -> dict[str, ProductModel]:
                     scale = MODEL_SCALE.get(part.key, [1.0] * 6)[v]
                     mats = {m: round(q * scale, 2) for m, q in part.materials[cat].items()}
                     work = round(part.work * (1 + (scale - 1) * 0.5), 2)
-                    value = (_material_cost(mats) * 2.0 + work * 110) * CATEGORY_VALUE_MULT[cat]
+                    # material ~35–45% do preço de venda; o resto paga máquina, equipe, frete e imposto
+                    value = (_material_cost(mats) * 1.6 + work * 95) * CATEGORY_VALUE_MULT[cat]
                     demand = CATEGORY_DEMAND[cat] / part.work / 2  # dividido entre os 2 modelos
                 key = f"{part.key}:{cat}:{idx}"
                 out[key] = ProductModel(

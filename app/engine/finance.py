@@ -20,6 +20,7 @@ CATEGORY_LABELS = {
     "maquinas": "Compra de máquinas (investimento)",
     "pesquisa": "Pesquisa e desenvolvimento (investimento)",
     "frete": "Fretes",
+    "impostos": "Impostos sobre vendas",
     "penalidades": "Multas contratuais",
     "custos_fixos": "Custos fixos",
     "energia": "Energia elétrica",
@@ -33,7 +34,7 @@ CATEGORY_LABELS = {
     "amortizacao": "Amortização do empréstimo",
 }
 REVENUE = {"venda_loja", "venda_contrato"}
-OPERATING_COSTS = {"materia_prima", "salarios", "treinamento", "manutencao", "frete", "custos_fixos", "energia",
+OPERATING_COSTS = {"impostos", "materia_prima", "salarios", "treinamento", "manutencao", "frete", "custos_fixos", "energia",
                    "licencas", "seguro", "administrativo", "loja_online"}
 OTHER = {"penalidades", "juros", "juros_emprestimo"}
 FINANCING = {"emprestimo", "amortizacao"}

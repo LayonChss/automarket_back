@@ -101,9 +101,9 @@ MACHINE_TYPES: dict[str, dict] = {
                  "description": "Junta as peças prontas e forma o conjunto completo, que vale mais que as partes."},
 }
 MACHINE_TIERS: dict[int, dict] = {
-    1: {"label": "Padrão", "price_mult": 1.0, "precision": 55.0, "volume": 12.0, "operators": 2, "wear": 1.2, "kw_mult": 1.0},
-    2: {"label": "Avançada", "price_mult": 2.6, "precision": 74.0, "volume": 20.0, "operators": 2, "wear": 0.9, "kw_mult": 1.5},
-    3: {"label": "Industrial 4.0", "price_mult": 6.0, "precision": 92.0, "volume": 32.0, "operators": 3, "wear": 0.7, "kw_mult": 2.2},
+    1: {"label": "Padrão", "price_mult": 1.0, "precision": 55.0, "volume": 12.0, "operators": 2, "wear": 1.5, "kw_mult": 1.0},
+    2: {"label": "Avançada", "price_mult": 2.6, "precision": 74.0, "volume": 20.0, "operators": 2, "wear": 1.1, "kw_mult": 1.5},
+    3: {"label": "Industrial 4.0", "price_mult": 6.0, "precision": 92.0, "volume": 32.0, "operators": 3, "wear": 0.85, "kw_mult": 2.2},
 }
 
 # ---------------------------------------------------------------- despesas e banco
@@ -125,7 +125,7 @@ LOAN_MONTHS = 36
 # ---------------------------------------------------------------- pesquisa (P&D)
 # Nada vem liberado: cada categoria e cada peça precisa ser pesquisada (custa dinheiro e dias).
 CATEGORY_RESEARCH = {
-    "basico": {"cost": 16_000.0, "days": 2, "requires": []},
+    "basico": {"cost": 12_000.0, "days": 2, "requires": []},
     "executivo": {"cost": 60_000.0, "days": 15, "requires": ["cat:basico"]},
     "esportivo": {"cost": 150_000.0, "days": 30, "requires": ["cat:executivo"]},
 }
@@ -134,6 +134,7 @@ ASSEMBLY_RESEARCH_BASE, ASSEMBLY_RESEARCH_PER_COMPONENT = 30_000.0, 4_000.0
 ASSEMBLY_RESEARCH_DAYS = 8
 
 CONTRACTS_MIN_REPUTATION = 50.0
+SALES_TAX = 0.12  # impostos sobre a venda (descontados quando o cliente paga)
 
 
 def machine_price(mtype: str, tier: int) -> float:

@@ -31,7 +31,7 @@ def test_full_loop(client, db):
         assert r.status_code == 200, r.text
     assert client.post("/api/research/part:pistao").status_code == 400    # já em andamento
     assert client.get("/api/tutorial").json()["checks"]["research"]
-    assert client.get("/api/state").json()["cash"] == 90_000 - 16_000 - 11_500
+    assert client.get("/api/state").json()["cash"] == 90_000 - 12_000 - 11_500
 
     # contrata 2 operadores e compra a máquina: eles vão direto para ela
     cands = client.get("/api/staff").json()["candidates"]
@@ -94,7 +94,19 @@ def test_full_loop(client, db):
     tick(db, sid, 3)
     sent = next(x for x in client.get("/api/store").json()["orders"] if x["id"] == o["id"])
     assert sent["status"] == "entregue" and sent["paid"]
-    assert sent["cost"] > 0 and sent["profit"] == round(sent["total"] - sent["cost"] - sent["freight"], 2)
+    assert sent["tax"] == round(sent["total"] * 0.12, 2)
+    assert sent["cost"] > 0 and abs(sent["profit"] - (sent["total"] - sent["cost"] - sent["freight"] - sent["tax"])) < 0.02
+    rep_lines = {l["category"] for l in client.get("/api/finance/report?period=0").json()["lines"]}
+    assert "impostos" in rep_lines
+    # com pistão básico pesquisado e a usinagem comprada, as montadoras oferecem algo que dá para produzir
+    from app.engine import contracts as K
+    from app.engine.common import rng_for
+    s = db.get(Save, sid)
+    db.query(AutomakerOffer).filter_by(save_id=sid).delete()
+    K.generate_automaker_offers(db, s, rng_for(s, salt=7))
+    db.commit()
+    doable = db.query(AutomakerOffer).filter_by(save_id=sid, part="pistao", category="basico").all()
+    assert len(doable) >= 2 and all(o.min_quality <= 52 for o in doable)
     assert all(client.get("/api/tutorial").json()["checks"].values())
 
     # contratos só com 50 de reputação

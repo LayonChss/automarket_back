@@ -83,12 +83,13 @@ def store_view():
             if lst:
                 lam = F.demand_lambda(m.base_demand, s.reputation, lst.price, ref)
                 item["listing"] = {"price": lst.price, "active": lst.active,
-                                   "demand": F.demand_label(lst.price, ref),
-                                   "expected_units_day": round(lam, 2),
+                                   "demand": F.demand_label(lst.price, ref) if lst.active else None,
+                                   "expected_units_day": round(lam, 2) if lst.active else 0,
                                    "ratio": round(lst.price / ref * 100, 1) if ref else None}
             products.append(item)
         orders = list(db.scalars(select(StoreOrder).where(StoreOrder.save_id == s.id).order_by(StoreOrder.id.desc()).limit(150)))
         return {"products": products, "orders": [order_out(o, stock, s.day, unit_costs) for o in orders],
+                "tax_rate": C.SALES_TAX,
                 "carriers": [{"key": k, **v} for k, v in C.CARRIERS.items()]}
 
 
@@ -103,7 +104,8 @@ def order_out(o: StoreOrder, stock: dict[str, int], day: int, unit_costs: dict[s
             "arrival_day": o.arrival_day, "late": o.late, "in_stock": stock.get(o.model, 0) >= o.qty,
             "freight_quotes": {k: F.freight_cost(c, value) for k, c in C.CARRIERS.items()},
             "cost": cost, "cost_estimated": o.status not in ("enviado", "entregue"),
-            "profit": round(value - cost - o.freight, 2) if o.status in ("enviado", "entregue") else None,
+            "tax": round(value * C.SALES_TAX, 2),
+            "profit": round(value - cost - o.freight - value * C.SALES_TAX, 2) if o.status in ("enviado", "entregue") else None,
             "paid": o.status == "entregue"}
 
 

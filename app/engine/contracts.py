@@ -119,27 +119,73 @@ def cancel_supplier(db: Session, save: Save, contract_id: int) -> dict:
 MIN_RANGES = {"basico": (38, 52), "executivo": (52, 68), "esportivo": (68, 84)}
 
 
+def _producible(db: Session, save: Save) -> dict[tuple[str, str], tuple[float, float, float, float]]:
+    """(peça, categoria) que o jogador já consegue fazer -> (q, d, p esperados, unidades/dia da melhor máquina)."""
+    from ..models import Machine
+    from . import research
+    done = research.unlocked(db, save)
+    machines = list(db.scalars(select(Machine).where(Machine.save_id == save.id)))
+    out = {}
+    for pk in C.NICHES[save.niche]["parts"]:
+        for cat in C.CATEGORIES:
+            m = C.PRODUCT_MODELS[f"{pk}:{cat}:0"]
+            if research.model_lock(done, m):
+                continue
+            ok = [x for x in machines if x.mtype == m.machine and x.tier >= C.CATEGORY_MIN_TIER[cat]]
+            if not ok:
+                continue
+            best = max(ok, key=lambda x: x.precision)
+            attrs = F.product_attributes(m.base_quality, m.base_durability, m.base_performance,
+                                         best.precision, 85, 50, 50)
+            out[(pk, cat)] = (*attrs, best.volume / m.work)
+    return out
+
+
 def generate_automaker_offers(db: Session, save: Save, rng) -> None:
+    from . import research
     for o in db.scalars(select(AutomakerOffer).where(AutomakerOffer.save_id == save.id,
                                                      AutomakerOffer.expires_day <= save.day)):
         db.delete(o)
-    existing = len(list(db.scalars(select(AutomakerOffer.id).where(AutomakerOffer.save_id == save.id))))
+    existing = list(db.scalars(select(AutomakerOffer).where(AutomakerOffer.save_id == save.id)))
     target = 3 + int(save.reputation / 25)
     values = model_values(db, save)
     parts = C.NICHES[save.niche]["parts"]
-    for _ in range(max(0, target - existing)):
-        am_key = rng.choice(list(C.AUTOMAKERS))
-        focus = C.AUTOMAKERS[am_key]["focus"]
-        cat = focus if rng.random() < 0.6 else rng.choice(C.CATEGORIES)
-        weights = [0.35 if C.PARTS[p].is_assembly else 1.0 for p in parts]
-        part = rng.choices(parts, weights=weights)[0]
-        lo, hi = MIN_RANGES[cat]
-        mins = [round(rng.uniform(lo, hi)) for _ in range(3)]
-        mins[rng.randrange(3)] += 6  # um atributo é prioridade da montadora
+    can = _producible(db, save)
+    done = research.unlocked(db, save)
+    # pares (peça, categoria) com peso: o que o jogador já produz pesa muito mais
+    pairs, weights = [], []
+    for p in parts:
+        for cat in C.CATEGORIES:
+            w = 0.6 if (p, cat) not in can and research.model_lock(done, C.PRODUCT_MODELS[f"{p}:{cat}:0"]) else 2.0
+            if (p, cat) in can:
+                w = 8.0
+            if C.PARTS[p].is_assembly:
+                w *= 0.35
+            pairs.append((p, cat))
+            weights.append(w)
+    have_doable = sum(1 for o in existing if (o.part, o.category) in can)
+    for i in range(max(0, target - len(existing))):
+        # garante 1-2 ofertas do que o jogador já consegue produzir
+        if can and have_doable < 2:
+            part, cat = rng.choice(sorted(can))
+            have_doable += 1
+        else:
+            part, cat = rng.choices(pairs, weights=weights)[0]
+        focused = [k for k, a in C.AUTOMAKERS.items() if a["focus"] == cat]
+        am_key = rng.choice(focused) if focused and rng.random() < 0.8 else rng.choice(list(C.AUTOMAKERS))
         mk = f"{part}:{cat}:0"
         m = C.PRODUCT_MODELS[mk]
-        daily = sum(C.PRODUCT_MODELS[f"{part}:{cat}:{i}"].base_demand for i in range(2))
-        qty = max(5, round(daily * 30 * rng.uniform(0.25, 0.55) / 5) * 5) if not m.is_assembly else max(2, round(daily * 30 * rng.uniform(0.3, 0.6)))
+        if (part, cat) in can:
+            # mínimos que a fábrica atual alcança e cota perto da capacidade da máquina
+            q, d, p_, per_day = can[(part, cat)]
+            mins = [round(v * rng.uniform(0.82, 0.97)) for v in (q, d, p_)]
+            qty = max(5, round(per_day * 30 * rng.uniform(0.2, 0.4) / 5) * 5) if not m.is_assembly else max(2, round(per_day * 30 * rng.uniform(0.2, 0.4)))
+        else:
+            lo, hi = MIN_RANGES[cat]
+            mins = [round(rng.uniform(lo, hi)) for _ in range(3)]
+            mins[rng.randrange(3)] += 6  # um atributo é prioridade da montadora
+            daily = sum(C.PRODUCT_MODELS[f"{part}:{cat}:{i}"].base_demand for i in range(2))
+            qty = max(5, round(daily * 30 * rng.uniform(0.25, 0.55) / 5) * 5) if not m.is_assembly else max(2, round(daily * 30 * rng.uniform(0.3, 0.6)))
         mv = values.get(mk, m.base_value) * (0.6 + 0.4 * sum(mins) / 300)
         price = round(mv * rng.uniform(1.08, 1.25) * (0.9 + 0.2 * save.reputation / 100), 2)
         db.add(AutomakerOffer(save_id=save.id, automaker=am_key, part=part, category=cat, qty_per_period=qty,
@@ -191,6 +237,7 @@ def deliver_automaker(db: Session, save: Save, contract_id: int, qty: int) -> di
     value = n * c.unit_price
     ledger(db, save, "venda_contrato", value,
            f"Contrato #{c.id}: {n}x {C.PARTS[c.part].name} - {C.AUTOMAKERS[c.automaker]['name']}")
+    ledger(db, save, "impostos", -round(value * C.SALES_TAX, 2), f"Impostos sobre a entrega do contrato #{c.id}")
     return {"message": f"{n} unidade(s) entregue(s). Receita {fmt_money(value)}.", "delivered": n}
 
 

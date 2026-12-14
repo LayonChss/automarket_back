@@ -49,7 +49,7 @@ def daily_capacity(volume: float, condition: float, efficiency: float, staff_rat
 
 
 def breakdown_chance(condition: float) -> float:
-    return 0.0 if condition >= 40 else (40 - condition) / 100 * 0.5
+    return 0.0 if condition >= 50 else (50 - condition) / 100 * 0.5
 
 
 def maintenance_cost(purchase_price: float, condition: float) -> float:

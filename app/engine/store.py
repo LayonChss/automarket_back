@@ -12,7 +12,7 @@ from .common import (GameError, change_reputation, event, fmt_money, ledger, lot
 from .market import model_values
 
 SHIP_WINDOW = 5      # dias para despachar o pedido
-DELIVERY_WINDOW = 9  # dias para o pedido chegar ao cliente
+DELIVERY_WINDOW = 7  # dias para o pedido chegar ao cliente (a Econômica só cabe se despachar logo)
 MAX_PENDING_PER_LISTING = 25
 
 CUSTOMER_PREFIX = ["Oficina", "AutoPeças", "Retífica", "Mecânica", "Garagem", "Centro Automotivo", "Distribuidora"]
@@ -37,7 +37,12 @@ def reference_value(db: Session, save: Save, model: str, values: dict[str, float
     base = values.get(model, C.PRODUCT_MODELS[model].base_value)
     _, sc, attrs = stock_score(db, save, model)
     if attrs is None:
-        return round(base * (0.6 + 0.4 * 0.6), 2)
+        # sem estoque: usa os atributos do último lote produzido, para o valor não pular quando o estoque zera
+        last = db.scalar(select(PartLot).where(PartLot.save_id == save.id, PartLot.model == model)
+                         .order_by(PartLot.id.desc()))
+        if last is None:
+            return round(base * (0.6 + 0.4 * 0.6), 2)
+        attrs = (last.quality, last.durability, last.performance)
     return F.market_value(base, *attrs)
 
 
@@ -127,12 +132,14 @@ def process_deliveries(db: Session, save: Save) -> None:
         received += value
         ledger(db, save, "venda_loja", value,
                f"Pedido #{o.id}: {o.qty}x {C.PRODUCT_MODELS[o.model].name} - {o.customer}")
+        ledger(db, save, "impostos", -round(value * C.SALES_TAX, 2), f"Impostos sobre o pedido #{o.id}")
         if o.arrival_day > o.deliver_by:
             o.late = True
             late += 1
             change_reputation(save, -0.5)
         else:
-            change_reputation(save, 0.35 * (1 - save.reputation / 110))  # sobe rápido no início, devagar no topo
+            # pedido maior vale mais; sobe rápido no início e devagar no topo
+            change_reputation(save, min(0.5, 0.2 + 0.03 * o.qty) * (1 - save.reputation / 110))
     if arriving:
         event(db, save, "sucesso", f"{len(arriving)} pedido(s) entregue(s). Pagamento recebido: {fmt_money(received)}.")
     if late:

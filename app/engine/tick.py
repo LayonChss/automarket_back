@@ -9,7 +9,7 @@ from ..models import CashSnapshot, Event, Machine, PartLot, RawStock, Save
 from . import contracts, expenses, factory, market, research, store
 from .common import event, fmt_money, ledger, rng_for
 
-BANKRUPTCY_LIMIT = -150_000
+BANKRUPTCY_LIMIT = -50_000
 OVERDRAFT_DAILY_RATE = 0.002
 
 

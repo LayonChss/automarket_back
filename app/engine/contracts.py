@@ -89,7 +89,7 @@ def _deliver_supplier(db: Session, save: Save, c: SupplierContract) -> None:
         return
     ledger(db, save, "materia_prima", -total,
            f"Contrato #{c.id}: {c.monthly_volume:g} {C.MATERIALS[c.material]['unit']} de {C.MATERIALS[c.material]['name']} - {name}")
-    add_raw(db, save, c.material, c.monthly_volume, c.unit_price)
+    add_raw(db, save, c.material, c.monthly_volume, c.unit_price, arrived=True)
     c.deliveries_done += 1
     c.next_delivery = save.day + MONTH
     if c.deliveries_done >= c.months:

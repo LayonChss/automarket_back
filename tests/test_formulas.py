@@ -79,3 +79,12 @@ def test_models_of_same_category_differ():
             a, b = C.PRODUCT_MODELS[f"{part.key}:{cat}:0"], C.PRODUCT_MODELS[f"{part.key}:{cat}:1"]
             assert (a.materials, a.components) != (b.materials, b.components), (part.key, cat)
     assert C.PRODUCT_MODELS["motor:basico:1"].components["pistao"] > C.PRODUCT_MODELS["motor:basico:0"].components["pistao"]
+
+
+def test_cheaper_supplier_delivers_slower():
+    for mat in C.MATERIALS:
+        leader = C.material_leader(mat)
+        for sid in C.material_sellers(mat):
+            if sid != leader:
+                assert C.SUPPLIERS[sid]["materials"][mat] >= 1.10
+                assert C.lead_days(sid, mat) < C.lead_days(leader, mat)

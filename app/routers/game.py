@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from .. import catalog as C
 from ..engine.tick import new_game
-from ..models import AutomakerContract, Event, ProductionOrder, Save, StoreOrder
+from ..models import AutomakerContract, Event, ProductionOrder, RawStock, Save, StoreOrder
 from ..state import game, get_active_id, session, set_active_id, touch_poll, day_progress, day_seconds
 
 router = APIRouter()
@@ -88,12 +88,15 @@ def state():
             ProductionOrder.save_id == s.id, ProductionOrder.status == "em_producao")) or 0
         contracts = db.scalar(select(func.count()).select_from(AutomakerContract).where(
             AutomakerContract.save_id == s.id, AutomakerContract.status == "ativo")) or 0
+        arrived = db.scalar(select(func.count()).select_from(RawStock).where(
+            RawStock.save_id == s.id, RawStock.new_qty > 0)) or 0
         events = db.scalars(select(Event).where(Event.save_id == s.id).order_by(Event.id.desc()).limit(30))
         return {**save_out(s), "month": (s.day - 1) // 30 + 1, "day_of_month": (s.day - 1) % 30 + 1,
                 "next_payroll_in": 30 - s.day % 30 if s.day % 30 else 30,
                 "day_progress": day_progress(), "day_seconds": day_seconds(s),
                 "loan_balance": round(s.loan_balance, 2), "loan_payment": s.loan_payment,
-                "badges": {"pending_orders": pending, "producing": producing, "active_contracts": contracts},
+                "badges": {"pending_orders": pending, "producing": producing, "active_contracts": contracts,
+                           "new_materials": arrived},
                 "events": [{"id": e.id, "day": e.day, "kind": e.kind, "message": e.message} for e in events]}
 
 

@@ -34,17 +34,18 @@ def materials(history_days: int = 30):
             offers.append({"supplier": sp.supplier, "material": sp.material, "price": sp.price,
                            "change_1d": round((sp.price / p1 - 1) * 100, 2) if p1 else 0,
                            "change_7d": round((sp.price / p7 - 1) * 100, 2) if p7 else None,
-                           "leader": C.material_leader(sp.material) == sp.supplier})
+                           "leader": C.material_leader(sp.material) == sp.supplier,
+                           "lead_days": C.lead_days(sp.supplier, sp.material)})
         deliveries = [{"id": d.id, "supplier": d.supplier, "supplier_name": C.SUPPLIERS[d.supplier]["name"],
                        "material": d.material, "material_name": C.MATERIALS[d.material]["name"],
                        "unit": C.MATERIALS[d.material]["unit"], "qty": d.qty, "total": round(d.qty * d.unit_price, 2),
-                       "arrival_day": d.arrival_day, "days_left": d.arrival_day - s.day}
+                       "arrival_day": d.arrival_day, "days_left": d.arrival_day - s.day,
+                       "lead_days": max(1, d.arrival_day - d.day_ordered)}
                       for d in market.pending_deliveries(db, s)]
         return {
-            "offers": offers, "deliveries": deliveries,
-            "lead_days": {k: v["lead_days"] for k, v in C.SUPPLIERS.items()},
+            "offers": offers, "deliveries": deliveries, "next_revision_day": market.next_revision_day(s.day),
             "news": [{"material": m, "material_name": C.MATERIALS[m]["name"], "reason": r.shock_reason,
-                      "shock": r.shock, "days_left": r.shock_days} for m, r in idx.items() if r.shock_reason],
+                      "shock": r.shock, "days_left": _shock_days_left(s.day, r.shock_days)} for m, r in idx.items() if r.shock_reason],
             "history": {m: sorted(d.values(), key=lambda x: x["day"]) for m, d in series.items()},
         }
 
@@ -89,7 +90,7 @@ def store_view():
             products.append(item)
         orders = list(db.scalars(select(StoreOrder).where(StoreOrder.save_id == s.id).order_by(StoreOrder.id.desc()).limit(150)))
         return {"products": products, "orders": [order_out(o, stock, s.day, unit_costs) for o in orders],
-                "tax_rate": C.SALES_TAX,
+                "tax_rate": C.SALES_TAX, "next_revision_day": market.next_revision_day(s.day),
                 "carriers": [{"key": k, **v} for k, v in C.CARRIERS.items()]}
 
 
@@ -129,3 +130,12 @@ class Ship(BaseModel):
 def ship(order_id: int, body: Ship):
     with game() as (db, s):
         return store.ship_order(db, s, order_id, body.carrier, rng_for(s, salt=order_id))
+
+
+def _shock_days_left(day: int, revisions: int) -> int:
+    """O choque dura alguns reajustes; converte isso em dias até ele acabar."""
+    d = day
+    revisions = min(revisions, 3)
+    for _ in range(revisions):
+        d = market.next_revision_day(d)
+    return d - day

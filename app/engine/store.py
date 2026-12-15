@@ -74,7 +74,7 @@ def generate_orders(db: Session, save: Save, rng) -> None:
         lam_units = F.demand_lambda(m.base_demand, save.reputation, lst.price, ref)
         if first_sale:  # o primeiro cliente aparece rápido: a vitrine nova chama atenção
             lam_units = max(lam_units * 3, 1.2)
-        max_qty = 1 if m.is_assembly else max(1, round(6 / m.work))
+        max_qty = 1 if m.is_assembly else max(1, round(9 / m.work))
         mean_qty = (1 + max_qty) / 2
         n_orders = F.poisson(rng, lam_units / mean_qty)
         for _ in range(min(n_orders, MAX_PENDING_PER_LISTING - pending)):

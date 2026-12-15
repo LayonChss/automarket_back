@@ -45,10 +45,10 @@ def test_full_loop(client, db):
     mk = client.get("/api/market/materials").json()
     assert len(mk["offers"]) == 16
     cash0 = client.get("/api/state").json()["cash"]
-    r = client.post("/api/market/buy", json={"supplier": "metalprime", "material": "aluminio", "qty": 100})
+    r = client.post("/api/market/buy", json={"supplier": "sidernova", "material": "aluminio", "qty": 100})
     assert r.status_code == 200, r.text
     assert client.get("/api/state").json()["cash"] < cash0
-    # a compra vem de caminhão: só entra no estoque no dia seguinte
+    # a compra vem de caminhão: a fornecedora rápida (não líder) entrega no dia seguinte
     assert client.get("/api/market/materials").json()["deliveries"][0]["days_left"] == 1
     assert client.get("/api/tutorial").json()["checks"]["materials"]
     assert not client.get("/api/tutorial").json()["checks"]["arrived"]
@@ -194,7 +194,7 @@ def test_continuous_production(client, db):
     for c in client.get("/api/staff").json()["candidates"][:2]:
         client.post(f"/api/staff/hire/{c['id']}")
     mid = client.post("/api/machines", json={"mtype": "usinagem", "tier": 1}).json()["id"]
-    client.post("/api/market/buy", json={"supplier": "metalprime", "material": "aluminio", "qty": 40})
+    client.post("/api/market/buy", json={"supplier": "sidernova", "material": "aluminio", "qty": 40})
     s = db.get(Save, sid)
     s.research_v = 0
     tick(db, sid, 1)

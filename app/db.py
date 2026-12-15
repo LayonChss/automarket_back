@@ -46,6 +46,7 @@ _NEW_COLUMNS = [
     ("save", "energy_kwh", "FLOAT DEFAULT 0"),
     ("store_order", "cost", "FLOAT DEFAULT 0"),
     ("save", "research_v", "INTEGER DEFAULT 0"),
+    ("raw_stock", "new_qty", "FLOAT DEFAULT 0"),
 ]
 
 

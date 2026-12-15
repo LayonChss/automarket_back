@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import catalog as C
 from ..models import Research, Save
-from .common import GameError, event, fmt_money, ledger, require_cash
+from .common import GameError, day_of_month, event, fmt_money, ledger, require_cash
 
 
 def items(niche: str) -> list[dict]:
@@ -76,7 +76,7 @@ def start(db: Session, save: Save, key: str) -> dict:
     db.add(Research(save_id=save.id, key=key, cost=it["cost"], day_started=save.day, day_done=save.day + it["days"]))
     db.flush()
     return {"message": f"Pesquisa de {it['name']} iniciada ({fmt_money(it['cost'])}). "
-                       f"Fica pronta em {it['days']} dia(s), no dia {save.day + it['days']}."}
+                       f"Fica pronta em {it['days']} dia(s), no dia {day_of_month(save.day + it['days'])}."}
 
 
 def process(db: Session, save: Save) -> None:

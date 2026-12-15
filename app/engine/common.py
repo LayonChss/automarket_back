@@ -35,6 +35,11 @@ def change_reputation(save: Save, delta: float) -> None:
     save.reputation = round(max(0.0, min(100.0, save.reputation + delta)), 2)
 
 
+def day_of_month(day: int) -> int:
+    """Meses de 30 dias: o dia absoluto 33 é o dia 3 do mês seguinte."""
+    return (day - 1) % 30 + 1
+
+
 def fmt_money(v: float) -> str:
     s = f"{abs(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     return f"{'-' if v < 0 else ''}R$ {s}"
@@ -50,8 +55,10 @@ def raw_row(db: Session, save: Save, material: str) -> RawStock:
     return row
 
 
-def add_raw(db: Session, save: Save, material: str, qty: float, unit_cost: float) -> None:
+def add_raw(db: Session, save: Save, material: str, qty: float, unit_cost: float, arrived: bool = False) -> None:
     row = raw_row(db, save, material)
+    if arrived:
+        row.new_qty = round((row.new_qty or 0) + qty, 3)
     total = row.qty + qty
     if total > 0:
         row.avg_cost = round((row.qty * row.avg_cost + qty * unit_cost) / total, 4)

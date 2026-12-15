@@ -213,6 +213,7 @@ class RawStock(Base):
     material: Mapped[str] = mapped_column(String(20))
     qty: Mapped[float] = mapped_column(Float, default=0)
     avg_cost: Mapped[float] = mapped_column(Float, default=0)
+    new_qty: Mapped[float] = mapped_column(Float, default=0)  # chegou e o jogador ainda não viu
 
 
 class PartLot(Base):

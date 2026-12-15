@@ -13,7 +13,7 @@ CATEGORY_MIN_TIER = {"basico": 1, "executivo": 2, "esportivo": 3}
 CATEGORY_BASE_ATTR = {"basico": 72.0, "executivo": 86.0, "esportivo": 97.0}
 CATEGORY_VALUE_MULT = {"basico": 1.0, "executivo": 1.35, "esportivo": 1.8}
 # Demanda base (pedidos/dia) de um modelo com trabalho = 1, por categoria
-CATEGORY_DEMAND = {"basico": 10.0, "executivo": 5.0, "esportivo": 2.0}
+CATEGORY_DEMAND = {"basico": 11.5, "executivo": 5.75, "esportivo": 2.3}
 
 # ---------------------------------------------------------------- matérias-primas
 MATERIALS: dict[str, dict] = {
@@ -27,35 +27,34 @@ MATERIALS: dict[str, dict] = {
     "eletronico": {"name": "Componentes eletrônicos", "unit": "un", "base_price": 70.0},
 }
 
-# Oligopólio: cada material é vendido por 2 empresas; a primeira listada é a líder de preço.
+# Oligopólio: cada material é vendido por 2 empresas. A líder (markup 1.00) vende mais barato, mas entrega
+# devagar; a outra cobra ~10–12% a mais e entrega no dia seguinte. Pagar mais compra tempo.
+LEAD_CHEAP = 3
+LEAD_FAST = 1
 SUPPLIERS: dict[str, dict] = {
     "sidernova": {
         "name": "SiderNova",
         "slogan": "Aço que move o país",
         "color": "#2563eb",
-        "lead_days": 2,
-        "materials": {"aco": 1.00, "ferro": 1.00, "aluminio": 1.04, "vidro": 1.06},
+        "materials": {"aco": 1.00, "ferro": 1.00, "aluminio": 1.10, "vidro": 1.12},
     },
     "metalprime": {
         "name": "MetalPrime",
         "slogan": "Metais nobres, entrega pontual",
         "color": "#dc2626",
-        "lead_days": 1,
-        "materials": {"aluminio": 1.00, "cobre": 1.00, "aco": 1.03, "ferro": 1.05},
+        "materials": {"aluminio": 1.00, "cobre": 1.00, "aco": 1.10, "ferro": 1.12},
     },
     "polimax": {
         "name": "Polimax",
         "slogan": "Polímeros, borrachas e vidros técnicos",
         "color": "#16a34a",
-        "lead_days": 2,
-        "materials": {"borracha": 1.00, "polimero": 1.00, "vidro": 1.00, "eletronico": 1.07},
+        "materials": {"borracha": 1.00, "polimero": 1.00, "vidro": 1.00, "eletronico": 1.12},
     },
     "electrobase": {
         "name": "ElectroBase",
         "slogan": "Componentes para a mobilidade do futuro",
         "color": "#9333ea",
-        "lead_days": 3,
-        "materials": {"eletronico": 1.00, "cobre": 1.04, "polimero": 1.05, "borracha": 1.04},
+        "materials": {"eletronico": 1.00, "cobre": 1.10, "polimero": 1.11, "borracha": 1.10},
     },
 }
 
@@ -70,6 +69,11 @@ def material_leader(material: str) -> str:
         if s["materials"].get(material) == 1.00:
             return sid
     return material_sellers(material)[0]
+
+
+def lead_days(supplier: str, material: str) -> int:
+    """Dias até o caminhão chegar: a líder (mais barata) demora mais."""
+    return LEAD_CHEAP if material_leader(material) == supplier else LEAD_FAST
 
 
 AUTOMAKERS: dict[str, dict] = {
@@ -436,7 +440,7 @@ def _build_models() -> dict[str, ProductModel]:
                     mats = {m: round(q * scale, 2) for m, q in part.materials[cat].items()}
                     work = round(part.work * (1 + (scale - 1) * 0.5), 2)
                     # material ~35–45% do preço de venda; o resto paga máquina, equipe, frete e imposto
-                    value = (_material_cost(mats) * 1.6 + work * 95) * CATEGORY_VALUE_MULT[cat]
+                    value = (_material_cost(mats) * 1.75 + work * 110) * CATEGORY_VALUE_MULT[cat]
                     demand = CATEGORY_DEMAND[cat] / part.work / 2  # dividido entre os 2 modelos
                 key = f"{part.key}:{cat}:{idx}"
                 out[key] = ProductModel(

@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 
 from .. import catalog as C
 from ..engine import contracts as K
 from ..models import AutomakerContract, AutomakerOffer, Penalty, SupplierContract
+from ..security import Body, BodyId, PathId
 from ..state import game
 
 router = APIRouter(prefix="/contracts")
@@ -54,11 +55,11 @@ def suppliers():
         return {"offers": K.supplier_offers(db, s), "active": [sup_out(c) for c in active], **lock_info(s)}
 
 
-class SignSupplier(BaseModel):
-    supplier: str
-    material: str
+class SignSupplier(Body):
+    supplier: str = Field(max_length=40)
+    material: str = Field(max_length=40)
     volume_tier: int = Field(ge=0, le=2)
-    months: int
+    months: int = Field(ge=1, le=120)
 
 
 @router.post("/suppliers")
@@ -69,7 +70,7 @@ def sign_supplier(body: SignSupplier):
 
 
 @router.post("/suppliers/{contract_id}/cancel")
-def cancel_supplier(contract_id: int):
+def cancel_supplier(contract_id: PathId):
     with game() as (db, s):
         return K.cancel_supplier(db, s, contract_id)
 
@@ -85,24 +86,24 @@ def automakers():
 
 
 @router.post("/automakers/offers/{offer_id}/sign")
-def sign_automaker(offer_id: int):
+def sign_automaker(offer_id: PathId):
     with game() as (db, s):
         c = K.sign_automaker(db, s, offer_id)
         return {"message": f"Contrato #{c.id} assinado com {C.AUTOMAKERS[c.automaker]['name']}."}
 
 
-class Deliver(BaseModel):
-    qty: int = Field(ge=1)
+class Deliver(Body):
+    qty: int = Field(ge=1, le=1_000_000)
 
 
 @router.post("/automakers/{contract_id}/deliver")
-def deliver(contract_id: int, body: Deliver):
+def deliver(contract_id: PathId, body: Deliver):
     with game() as (db, s):
         return K.deliver_automaker(db, s, contract_id, body.qty)
 
 
 @router.post("/automakers/{contract_id}/cancel")
-def cancel_automaker(contract_id: int):
+def cancel_automaker(contract_id: PathId):
     with game() as (db, s):
         return K.cancel_automaker(db, s, contract_id)
 

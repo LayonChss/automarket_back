@@ -6,12 +6,12 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .db import init_db
 from .engine.common import GameError
 from .routers import contracts, data, factory, game, market
+from .security import docs_enabled, install as install_security
 from .state import tick_loop
 
 
@@ -28,9 +28,11 @@ async def lifespan(_: FastAPI):
             await task
 
 
-app = FastAPI(title="AutoMarket API", version="0.1.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-                   allow_methods=["*"], allow_headers=["*"])
+_docs = docs_enabled()
+app = FastAPI(title="AutoMarket API", version="0.1.0", lifespan=lifespan,
+              docs_url="/docs" if _docs else None, redoc_url="/redoc" if _docs else None,
+              openapi_url="/openapi.json" if _docs else None)
+install_security(app)
 
 
 @app.exception_handler(GameError)

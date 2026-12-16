@@ -1,6 +1,8 @@
 """Mercado de matérias-primas (oligopólio) e valores de mercado dos produtos."""
 from __future__ import annotations
 
+import math
+
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -23,6 +25,7 @@ SHOCK_REASONS_DOWN = [
 
 # o mercado reajusta preços só nestes dias do mês (não todo dia), para o jogador não ter que vigiar a cotação
 REVISION_DAYS = (1, 11, 21)
+MIN_PURCHASE = 1  # evita compras minúsculas que arredondam para R$ 0,00
 
 
 def is_revision_day(day: int) -> bool:
@@ -112,8 +115,8 @@ def model_values(db: Session, save: Save) -> dict[str, float]:
 
 
 def buy_material(db: Session, save: Save, supplier: str, material: str, qty: float) -> dict:
-    if qty <= 0:
-        raise GameError("Quantidade inválida.")
+    if not math.isfinite(qty) or qty < MIN_PURCHASE:
+        raise GameError(f"A compra mínima é de {MIN_PURCHASE:g} unidade.")
     sp = db.scalar(select(SupplierPrice).where(
         SupplierPrice.save_id == save.id, SupplierPrice.supplier == supplier, SupplierPrice.material == material))
     if sp is None:

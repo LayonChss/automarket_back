@@ -1,8 +1,8 @@
 """Mercado de matérias-primas e loja online do jogador."""
 from __future__ import annotations
 
-from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Query
+from pydantic import Field
 from sqlalchemy import select
 
 from .. import catalog as C
@@ -10,13 +10,14 @@ from ..engine import formulas as F
 from ..engine import market, store
 from ..engine.common import rng_for
 from ..models import MaterialIndex, PriceHistory, StoreListing, StoreOrder, SupplierPrice
+from ..security import Body, BodyId, PathId
 from ..state import game
 
 router = APIRouter()
 
 
 @router.get("/market/materials")
-def materials(history_days: int = 30):
+def materials(history_days: int = Query(30, ge=0, le=3650)):
     with game() as (db, s):
         prices = list(db.scalars(select(SupplierPrice).where(SupplierPrice.save_id == s.id)))
         idx = {r.material: r for r in db.scalars(select(MaterialIndex).where(MaterialIndex.save_id == s.id))}
@@ -50,9 +51,9 @@ def materials(history_days: int = 30):
         }
 
 
-class Buy(BaseModel):
-    supplier: str
-    material: str
+class Buy(Body):
+    supplier: str = Field(max_length=40)
+    material: str = Field(max_length=40)
     qty: float = Field(gt=0, le=100000)
 
 
@@ -110,8 +111,8 @@ def order_out(o: StoreOrder, stock: dict[str, int], day: int, unit_costs: dict[s
             "paid": o.status == "entregue"}
 
 
-class Listing(BaseModel):
-    price: float = Field(gt=0)
+class Listing(Body):
+    price: float = Field(gt=0, le=100_000_000)
     active: bool = True
 
 
@@ -122,12 +123,12 @@ def put_listing(model: str, body: Listing):
         return {"message": "Anúncio atualizado."}
 
 
-class Ship(BaseModel):
-    carrier: str
+class Ship(Body):
+    carrier: str = Field(max_length=40)
 
 
 @router.post("/store/orders/{order_id}/ship")
-def ship(order_id: int, body: Ship):
+def ship(order_id: PathId, body: Ship):
     with game() as (db, s):
         return store.ship_order(db, s, order_id, body.carrier, rng_for(s, salt=order_id))
 

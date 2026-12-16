@@ -1,7 +1,7 @@
 """Inventário e finanças."""
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from sqlalchemy import select
 
 from .. import catalog as C
@@ -69,7 +69,7 @@ def parts():
 
 
 @router.get("/finance/report")
-def finance_report(period: int = 30):
+def finance_report(period: int = Query(30, ge=0, le=100_000)):
     with game() as (db, s):
         return finance.report(db, s, period if period > 0 else None)
 

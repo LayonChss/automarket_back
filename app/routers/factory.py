@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 
 from .. import catalog as C
 from ..engine import expenses, factory, research, formulas as F
 from ..engine.common import rng_for
 from ..models import Candidate, Employee, Machine, ProductionOrder
+from ..security import Body, BodyId, PathId
 from ..state import game, day_progress
 
 router = APIRouter()
@@ -77,9 +78,9 @@ def production():
         return list(reversed(out))
 
 
-class Preview(BaseModel):
+class Preview(Body):
     model: str
-    machine_id: int | None = None
+    machine_id: BodyId | None = None
     qty: int = Field(ge=1, le=5000)
 
 
@@ -91,9 +92,9 @@ def production_preview(body: Preview):
         return res
 
 
-class StartOrder(BaseModel):
+class StartOrder(Body):
     model: str
-    machine_id: int
+    machine_id: BodyId
     qty: int = Field(ge=1, le=5000)
 
 
@@ -105,7 +106,7 @@ def start(body: StartOrder):
 
 
 @router.delete("/production/{order_id}")
-def cancel(order_id: int):
+def cancel(order_id: PathId):
     with game() as (db, s):
         return factory.cancel_order(db, s, order_id)
 
@@ -125,9 +126,9 @@ def machines():
         return {"machines": [machine_out(db, s, m) for m in ms], "shop": shop}
 
 
-class BuyMachine(BaseModel):
-    mtype: str
-    tier: int
+class BuyMachine(Body):
+    mtype: str = Field(max_length=40)
+    tier: int = Field(ge=1, le=9)
 
 
 @router.post("/machines")
@@ -138,19 +139,19 @@ def buy_machine(body: BuyMachine):
 
 
 @router.post("/machines/{machine_id}/maintain")
-def maintain(machine_id: int):
+def maintain(machine_id: PathId):
     with game() as (db, s):
         return factory.maintain_machine(db, s, machine_id)
 
 
 @router.post("/machines/{machine_id}/repair")
-def repair(machine_id: int):
+def repair(machine_id: PathId):
     with game() as (db, s):
         return factory.repair_machine(db, s, machine_id)
 
 
 @router.post("/machines/{machine_id}/sell")
-def sell(machine_id: int):
+def sell(machine_id: PathId):
     with game() as (db, s):
         return factory.sell_machine(db, s, machine_id)
 
@@ -178,34 +179,34 @@ def staff():
 
 
 @router.post("/staff/hire/{candidate_id}")
-def hire(candidate_id: int):
+def hire(candidate_id: PathId):
     with game() as (db, s):
         e = factory.hire(db, s, candidate_id)
         return {"message": f"{e.name} contratado(a)."}
 
 
 @router.post("/staff/{employee_id}/fire")
-def fire(employee_id: int):
+def fire(employee_id: PathId):
     with game() as (db, s):
         return factory.fire(db, s, employee_id)
 
 
-class Assign(BaseModel):
-    machine_id: int | None = None
+class Assign(Body):
+    machine_id: BodyId | None = None
 
 
 @router.post("/staff/{employee_id}/assign")
-def assign(employee_id: int, body: Assign):
+def assign(employee_id: PathId, body: Assign):
     with game() as (db, s):
         return factory.assign(db, s, employee_id, body.machine_id)
 
 
-class Train(BaseModel):
-    skill: str
+class Train(Body):
+    skill: str = Field(max_length=40)
 
 
 @router.post("/staff/{employee_id}/train")
-def train(employee_id: int, body: Train):
+def train(employee_id: PathId, body: Train):
     with game() as (db, s):
         return factory.train(db, s, employee_id, body.skill, rng_for(s, salt=employee_id))
 

@@ -4,12 +4,13 @@ from __future__ import annotations
 import random
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import func, select
 
 from .. import catalog as C
 from ..engine.tick import new_game
 from ..models import AutomakerContract, Event, ProductionOrder, RawStock, Save, StoreOrder
+from ..security import Body, BodyId, PathId
 from ..state import game, get_active_id, session, set_active_id, touch_poll, day_progress, day_seconds
 
 router = APIRouter()
@@ -22,9 +23,9 @@ def save_out(s: Save) -> dict:
             "updated_at": s.updated_at.isoformat() if s.updated_at else None}
 
 
-class NewSave(BaseModel):
+class NewSave(Body):
     company_name: str = Field(min_length=1, max_length=80)
-    niche: str
+    niche: str = Field(max_length=40)
 
 
 @router.get("/saves")
@@ -46,7 +47,7 @@ def create_save(body: NewSave):
 
 
 @router.post("/saves/{save_id}/load")
-def load_save(save_id: int):
+def load_save(save_id: PathId):
     with session() as db:
         s = db.get(Save, save_id)
         if s is None:
@@ -57,7 +58,7 @@ def load_save(save_id: int):
 
 
 @router.delete("/saves/{save_id}")
-def delete_save(save_id: int):
+def delete_save(save_id: PathId):
     with session() as db:
         s = db.get(Save, save_id)
         if s is None:
@@ -100,7 +101,7 @@ def state():
                 "events": [{"id": e.id, "day": e.day, "kind": e.kind, "message": e.message} for e in events]}
 
 
-class TimeCtl(BaseModel):
+class TimeCtl(Body):
     paused: bool | None = None
     speed: int | None = Field(default=None, ge=1, le=8)
 
